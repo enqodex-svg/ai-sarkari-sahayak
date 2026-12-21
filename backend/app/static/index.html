@@ -1,0 +1,57 @@
+<!doctype html><html lang="hi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Sarkari Sahayak</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#f4f6fb;color:#14213d}
+header{background:#0b3d91;color:#fff;padding:24px 16px}main{max-width:860px;margin:auto;padding:16px}
+h1{font-size:28px;margin:0 0 8px}button,input,select,textarea{font-size:18px;padding:14px;border-radius:10px}
+button{background:#f97316;color:#fff;border:0;min-height:52px;cursor:pointer}.card{background:#fff;border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 1px 4px #0002}
+input,textarea,select{width:100%;box-sizing:border-box;border:1px solid #bbb}.badge{padding:4px 10px;border-radius:20px;background:#e0e7ff}
+.potentially_eligible{background:#dcfce7}.not_eligible{background:#fee2e2}.more_info_required{background:#fef9c3}
+a{color:#0b3d91;font-weight:600}.disclaimer{background:#fff7ed;border:1px solid #fdba74;padding:12px;border-radius:10px}</style></head>
+<body><header><h1>सरकारी योजनाओं की जानकारी, अब आसान भाषा में</h1>
+<p>अपनी जरूरत बताइए और सरकारी योजनाओं, पात्रता और आवेदन प्रक्रिया की जानकारी पाइए।</p>
+<button onclick="toggleLang()" id="langBtn">English</button></header>
+<main>
+<p class="disclaimer" id="disclaimer">यह एक स्वतंत्र सहायता सेवा है, सरकारी वेबसाइट नहीं। / This is an independent assistance service, not an official government platform.</p>
+<section class="card"><h2 id="askTitle">अपना सवाल पूछें</h2>
+<textarea id="q" rows="3" placeholder="मेरी उम्र 58 साल है और मैं यूपी में रहता हूँ। मुझे कौन-कौन सी सरकारी योजनाएँ मिल सकती हैं?"></textarea>
+<p><button onclick="ask()" id="askBtn">अपना सवाल पूछें</button>
+<button onclick="voice()" id="voiceBtn">🎤 बोलकर पूछें</button></p>
+<div id="answer" aria-live="polite"></div><div id="results"></div></section>
+<section class="card"><h2>योजनाएँ देखें / Browse schemes</h2>
+<select id="cat" onchange="browse()"><option value="">सभी / All</option><option>pension</option><option>agriculture</option><option>health</option><option>housing</option><option>energy</option><option>savings</option></select>
+<div id="schemes"></div></section>
+<section class="card"><h2>दस्तावेज़ समझें / Understand a document</h2>
+<textarea id="doc" rows="4" placeholder="सरकारी नोटिस का टेक्स्ट यहाँ चिपकाएँ…"></textarea>
+<p><button onclick="explainDoc()">समझाएँ / Explain</button></p><div id="docOut"></div></section>
+</main>
+<script>
+let lang='hi';const API='';
+function toggleLang(){lang=lang==='hi'?'en':'hi';document.getElementById('langBtn').textContent=lang==='hi'?'English':'हिंदी';}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function card(s,ev){return `<article class="card"><h3>${esc(s.hindi_name||s.name)} <small>${esc(s.name)}</small></h3>
+${ev?`<span class="badge ${ev.label}">${esc(ev.label.replaceAll('_',' '))}</span><p>${esc(ev.reasons.join(' '))}</p>`:''}
+<p>${esc(s.description)}</p><p><b>लाभ / Benefits:</b> ${esc(s.benefits)}</p>
+<p><b>दस्तावेज़ / Documents:</b> ${esc((s.documents||[]).join(', ')||'—')}</p>
+<p><b>प्रक्रिया / Procedure:</b> ${esc(s.procedure)}</p>
+<p><a href="${esc(s.application_url)}" target="_blank" rel="noopener">आधिकारिक आवेदन लिंक / Official application</a> ·
+<a href="${esc(s.source_url)}" target="_blank" rel="noopener">आधिकारिक स्रोत / Official source</a></p>
+<p>सत्यापन / Verification: ${esc(s.verification_status)} · ${esc(s.last_verified)}</p></article>`}
+async function ask(){const q=document.getElementById('q').value;if(!q)return;
+document.getElementById('answer').textContent='…';
+const r=await fetch(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q})});
+const d=await r.json();
+document.getElementById('answer').innerHTML=`<p>${esc(d.explanation)}</p>`+(d.follow_up_questions.length?`<p><b>${esc(d.follow_up_questions.join(' '))}</b></p>`:'')+`<p class="disclaimer">${esc(d.disclaimer)}</p>`;
+document.getElementById('results').innerHTML=d.results.map(s=>card(s,s.eligibility_result)).join('');}
+async function browse(){const c=document.getElementById('cat').value;
+const d=await (await fetch(API+'/api/schemes'+(c?'?category='+c:''))).json();
+document.getElementById('schemes').innerHTML=d.schemes.map(s=>card(s)).join('');}
+async function explainDoc(){const t=document.getElementById('doc').value;
+const d=await (await fetch(API+'/api/documents/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})})).json();
+document.getElementById('docOut').innerHTML=`<p><b>${esc(d.kind)}</b></p><ul>${d.suggested_actions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul><p>${esc(d.disclaimer)}</p>`;}
+function voice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){alert('Voice input is not supported in this browser / इस ब्राउज़र में आवाज़ इनपुट उपलब्ध नहीं है।');return;}
+const rec=new SR();rec.lang=lang==='hi'?'hi-IN':'en-IN';
+rec.onresult=e=>{document.getElementById('q').value=e.results[0][0].transcript;ask();};rec.start();}
+browse();
+</script></body></html>
